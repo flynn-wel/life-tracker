@@ -1,0 +1,49 @@
+{
+  "valid_odometer_checkin": {
+    "source": "gemini_odometer_photo",
+    "operations": [
+      {
+        "op": "append_log",
+        "thing_id": "REPLACE_WITH_CAR_THING_ID",
+        "log_type": "odometer",
+        "metric_name": "odometer_miles",
+        "metric_value": 65250,
+        "metric_unit": "miles",
+        "summary": "Monthly odometer photo check-in (photo discarded)"
+      }
+    ]
+  },
+  "anomalous_odometer_typo_requires_confirmation": {
+    "source": "gemini_odometer_photo",
+    "operations": [
+      {
+        "op": "append_log",
+        "thing_id": "REPLACE_WITH_CAR_THING_ID",
+        "log_type": "odometer",
+        "metric_name": "odometer_miles",
+        "metric_value": 165250,
+        "metric_unit": "miles",
+        "summary": "Odometer typo (+100k jump triggers confirmation gate)"
+      }
+    ]
+  },
+  "receipt_baseline_update_requires_confirmation": {
+    "source": "gemini_receipt_photo",
+    "operations": [
+      {
+        "op": "update_thing",
+        "id": "REPLACE_WITH_BATTERY_THING_ID",
+        "patch": {
+          "purchase_date": "2026-12-27",
+          "purchase_location": "Costco Wholesale",
+          "cost_cents": 18999,
+          "warranty_until": "2029-12-27",
+          "receipt_meta": {
+            "vendor": "Costco",
+            "receipt_number": "COS-998120"
+          }
+        }
+      }
+    ]
+  }
+}
