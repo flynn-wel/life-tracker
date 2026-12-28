@@ -1,6 +1,7 @@
 import type { DriveFolderSnapshot } from '../domain/driveFormat';
 import { buildWidgetSummary } from '../domain/widgetSummary';
 import { trackerRepository } from '../TrackerRepository';
+import { getSavedCalendarId, saveCalendarId } from './calendarSync';
 
 /**
  * Strict per-file Google Drive OAuth scope.
@@ -105,6 +106,17 @@ export async function syncWithLocalDriveFolder(): Promise<SyncSummary> {
   const thingsText = await readTextIfExists(rootDir, 'things.json');
   const triggersText = await readTextIfExists(rootDir, 'triggers.json');
   const tasksText = await readTextIfExists(rootDir, 'tasks.json');
+  const settingsText = await readTextIfExists(rootDir, 'settings.json');
+  if (settingsText) {
+    try {
+      const parsed = JSON.parse(settingsText) as { calendarId?: string };
+      if (parsed.calendarId && !getSavedCalendarId()) {
+        saveCalendarId(parsed.calendarId);
+      }
+    } catch {
+      // ignore malformed settings.json
+    }
+  }
 
   const logFiles: Record<string, string> = {};
   const logsDir = await rootDir.getDirectoryHandle(LOGS_SUBFOLDER, { create: true });
@@ -136,6 +148,14 @@ export async function syncWithLocalDriveFolder(): Promise<SyncSummary> {
   await writeTextFile(rootDir, 'things.json', JSON.stringify(fresh.things, null, 2));
   await writeTextFile(rootDir, 'triggers.json', JSON.stringify(fresh.triggers, null, 2));
   await writeTextFile(rootDir, 'widget-summary.json', JSON.stringify(widgetSummary, null, 2));
+  const localCalId = getSavedCalendarId();
+  if (localCalId) {
+    await writeTextFile(
+      rootDir,
+      'settings.json',
+      JSON.stringify({ calendarId: localCalId }, null, 2)
+    );
+  }
   if (fresh.tasksBundle) {
     await writeTextFile(rootDir, 'tasks.json', JSON.stringify(fresh.tasksBundle, null, 2));
   }
@@ -344,12 +364,28 @@ export async function syncWithGoogleDriveApi(clientId: string): Promise<SyncSumm
   const thingsId = rootFileMap.get('things.json');
   const triggersId = rootFileMap.get('triggers.json');
   const tasksId = rootFileMap.get('tasks.json');
+  const settingsId = rootFileMap.get('settings.json');
 
-  const [thingsText, triggersText, tasksText] = await Promise.all([
+  const [thingsText, triggersText, tasksText, settingsText] = await Promise.all([
     thingsId ? downloadDriveFileText(token, thingsId) : Promise.resolve(null),
     triggersId ? downloadDriveFileText(token, triggersId) : Promise.resolve(null),
     tasksId ? downloadDriveFileText(token, tasksId) : Promise.resolve(null),
+    settingsId ? downloadDriveFileText(token, settingsId) : Promise.resolve(null),
   ]);
+
+  // Share the single dedicated calendar ID across PC and Phone via Drive settings.json
+  let sharedCalendarId = getSavedCalendarId();
+  if (settingsText) {
+    try {
+      const parsed = JSON.parse(settingsText) as { calendarId?: string };
+      if (parsed.calendarId) {
+        sharedCalendarId = parsed.calendarId;
+        saveCalendarId(parsed.calendarId);
+      }
+    } catch {
+      // ignore malformed settings.json
+    }
+  }
 
   const logContents: Record<string, string> = {};
   for (const lf of remoteLogFiles) {
@@ -395,6 +431,15 @@ export async function syncWithGoogleDriveApi(clientId: string): Promise<SyncSumm
     'widget-summary.json',
     JSON.stringify(widgetSummary, null, 2)
   );
+  if (sharedCalendarId) {
+    await upsertDriveTextFile(
+      token,
+      rootFolderId,
+      settingsId,
+      'settings.json',
+      JSON.stringify({ calendarId: sharedCalendarId }, null, 2)
+    );
+  }
   if (fresh.tasksBundle) {
     await upsertDriveTextFile(
       token,

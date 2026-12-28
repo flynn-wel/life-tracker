@@ -8,7 +8,25 @@ import { trackerRepository } from '../TrackerRepository';
 export const CALENDAR_APP_CREATED_SCOPE =
   'https://www.googleapis.com/auth/calendar.app.created';
 const CALENDAR_NAME = 'Life & Maintenance';
-const CALENDAR_ID_STORAGE_KEY = 'life_tracker_google_calendar_id';
+export const CALENDAR_ID_STORAGE_KEY = 'life_tracker_google_calendar_id';
+
+export function getSavedCalendarId(): string | null {
+  try {
+    return localStorage.getItem(CALENDAR_ID_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveCalendarId(calendarId: string): void {
+  try {
+    if (calendarId.trim()) {
+      localStorage.setItem(CALENDAR_ID_STORAGE_KEY, calendarId.trim());
+    }
+  } catch {
+    // ignore
+  }
+}
 
 export interface CalendarSyncResult {
   calendarId: string;
@@ -101,7 +119,7 @@ async function calFetch(token: string, url: string, init?: RequestInit): Promise
 }
 
 async function findOrCreateDedicatedCalendar(token: string): Promise<string> {
-  const savedId = localStorage.getItem(CALENDAR_ID_STORAGE_KEY);
+  const savedId = getSavedCalendarId();
   if (savedId) {
     try {
       await calFetch(
@@ -110,8 +128,28 @@ async function findOrCreateDedicatedCalendar(token: string): Promise<string> {
       );
       return savedId;
     } catch {
-      // Calendar may have been deleted; recreate below
+      // Calendar may have been deleted; check existing list or recreate below
     }
+  }
+
+  // Check if a "Life & Maintenance" calendar already exists before creating a duplicate
+  try {
+    const listRes = await calFetch(
+      token,
+      'https://www.googleapis.com/calendar/v3/users/me/calendarList?minAccessRole=owner'
+    );
+    const listData = (await listRes.json()) as {
+      items?: Array<{ id: string; summary?: string; primary?: boolean }>;
+    };
+    const existing = (listData.items ?? []).find(
+      (c) => !c.primary && c.summary === CALENDAR_NAME
+    );
+    if (existing?.id) {
+      saveCalendarId(existing.id);
+      return existing.id;
+    }
+  } catch {
+    // Some scopes restrict calendarList; fall back to Drive-synced settings.json or create
   }
 
   const createRes = await calFetch(
@@ -128,7 +166,7 @@ async function findOrCreateDedicatedCalendar(token: string): Promise<string> {
     }
   );
   const created = (await createRes.json()) as { id: string };
-  localStorage.setItem(CALENDAR_ID_STORAGE_KEY, created.id);
+  saveCalendarId(created.id);
   return created.id;
 }
 
