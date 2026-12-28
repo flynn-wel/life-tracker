@@ -11,6 +11,8 @@ import {
 import type { DriveFolderSnapshot } from '../domain/driveFormat';
 import {
   CALENDAR_APP_CREATED_SCOPE,
+  getSavedCalendarId,
+  saveCalendarId,
   syncDedicatedGoogleCalendar,
   type CalendarSyncResult,
 } from '../services/calendarSync';
@@ -32,6 +34,7 @@ interface DriveSyncViewProps {
 
 export function DriveSyncView({ onRefresh }: DriveSyncViewProps) {
   const [clientId, setClientId] = useState(getSavedGoogleClientId());
+  const [calendarIdInput, setCalendarIdInput] = useState(getSavedCalendarId() ?? '');
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<SyncSummary | null>(null);
   const [calSummary, setCalSummary] = useState<CalendarSyncResult | null>(null);
@@ -56,12 +59,16 @@ export function DriveSyncView({ onRefresh }: DriveSyncViewProps) {
   const handleGoogleDriveSync = async (e: React.FormEvent) => {
     e.preventDefault();
     saveGoogleClientId(clientId);
+    if (calendarIdInput.trim() && calendarIdInput.trim() !== getSavedCalendarId()) {
+      saveCalendarId(calendarIdInput);
+    }
     setBusy(true);
     setError(null);
     try {
       const res = await syncWithGoogleDriveApi(clientId);
       setSummary(res);
       setLastSyncAt(res.syncedAt);
+      setCalendarIdInput(getSavedCalendarId() ?? '');
       await onRefresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google Drive sync failed.');
@@ -72,11 +79,15 @@ export function DriveSyncView({ onRefresh }: DriveSyncViewProps) {
 
   const handleCalendarSync = async () => {
     saveGoogleClientId(clientId);
+    if (calendarIdInput.trim()) {
+      saveCalendarId(calendarIdInput);
+    }
     setBusy(true);
     setError(null);
     try {
       const res = await syncDedicatedGoogleCalendar(clientId);
       setCalSummary(res);
+      setCalendarIdInput(res.calendarId);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Google Calendar sync failed.');
     } finally {
@@ -201,25 +212,33 @@ export function DriveSyncView({ onRefresh }: DriveSyncViewProps) {
       </div>
 
       {/* Dedicated Google Calendar Sync */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-white font-semibold text-sm">
-            <Calendar className="w-4 h-4 text-violet-400" />
-            Dedicated Google Calendar (&quot;Life &amp; Maintenance&quot;)
+      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-4 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-white font-semibold text-sm">
+              <Calendar className="w-4 h-4 text-violet-400" />
+              Dedicated Google Calendar (&quot;Life &amp; Maintenance&quot;)
+            </div>
+            <p className="text-xs text-slate-400">
+              Uses <code className="text-slate-300">{CALENDAR_APP_CREATED_SCOPE}</code>—never touches your personal calendar. Paste an existing Calendar ID once and sync Drive to share it across PC &amp; Phone.
+            </p>
           </div>
-          <p className="text-xs text-slate-400">
-            Creates and updates one separate calendar using{' '}
-            <code className="text-slate-300">{CALENDAR_APP_CREATED_SCOPE}</code>—never touches your personal calendar. Great for native phone calendar widgets &amp; alerts.
-          </p>
+          <button
+            type="button"
+            disabled={busy || !clientId.trim()}
+            onClick={handleCalendarSync}
+            className="shrink-0 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition"
+          >
+            {busy ? 'Syncing...' : 'Sync Calendar Events'}
+          </button>
         </div>
-        <button
-          type="button"
-          disabled={busy || !clientId.trim()}
-          onClick={handleCalendarSync}
-          className="shrink-0 px-4 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 disabled:opacity-40 text-xs font-semibold text-white transition"
-        >
-          {busy ? 'Syncing...' : 'Sync Calendar Events'}
-        </button>
+        <input
+          type="text"
+          value={calendarIdInput}
+          onChange={(e) => setCalendarIdInput(e.target.value)}
+          placeholder="Calendar ID (auto-filled or paste ...@group.calendar.google.com)"
+          className="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-violet-500"
+        />
       </div>
 
       {calSummary && (

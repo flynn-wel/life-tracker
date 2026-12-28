@@ -1,7 +1,11 @@
 import type { DriveFolderSnapshot } from '../domain/driveFormat';
 import { buildWidgetSummary } from '../domain/widgetSummary';
 import { trackerRepository } from '../TrackerRepository';
-import { getSavedCalendarId, saveCalendarId } from './calendarSync';
+import {
+  getSavedCalendarId,
+  getSavedCalendarIdUpdatedAt,
+  saveCalendarId,
+} from './calendarSync';
 
 /**
  * Strict per-file Google Drive OAuth scope.
@@ -373,14 +377,24 @@ export async function syncWithGoogleDriveApi(clientId: string): Promise<SyncSumm
     settingsId ? downloadDriveFileText(token, settingsId) : Promise.resolve(null),
   ]);
 
-  // Share the single dedicated calendar ID across PC and Phone via Drive settings.json
+  // Share the single dedicated calendar ID across PC and Phone via Drive settings.json (LWW)
   let sharedCalendarId = getSavedCalendarId();
+  let sharedCalendarUpdatedAt =
+    getSavedCalendarIdUpdatedAt() ?? new Date().toISOString();
   if (settingsText) {
     try {
-      const parsed = JSON.parse(settingsText) as { calendarId?: string };
-      if (parsed.calendarId) {
+      const parsed = JSON.parse(settingsText) as {
+        calendarId?: string;
+        updated_at?: string;
+      };
+      const remoteTs = parsed.updated_at ? Date.parse(parsed.updated_at) : 0;
+      const localTs = getSavedCalendarIdUpdatedAt()
+        ? Date.parse(getSavedCalendarIdUpdatedAt()!)
+        : 0;
+      if (parsed.calendarId && (!sharedCalendarId || remoteTs > localTs)) {
         sharedCalendarId = parsed.calendarId;
-        saveCalendarId(parsed.calendarId);
+        sharedCalendarUpdatedAt = parsed.updated_at ?? new Date().toISOString();
+        saveCalendarId(parsed.calendarId, sharedCalendarUpdatedAt);
       }
     } catch {
       // ignore malformed settings.json
@@ -437,7 +451,11 @@ export async function syncWithGoogleDriveApi(clientId: string): Promise<SyncSumm
       rootFolderId,
       settingsId,
       'settings.json',
-      JSON.stringify({ calendarId: sharedCalendarId }, null, 2)
+      JSON.stringify(
+        { calendarId: sharedCalendarId, updated_at: sharedCalendarUpdatedAt },
+        null,
+        2
+      )
     );
   }
   if (fresh.tasksBundle) {

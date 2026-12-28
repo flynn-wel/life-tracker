@@ -9,6 +9,7 @@ export const CALENDAR_APP_CREATED_SCOPE =
   'https://www.googleapis.com/auth/calendar.app.created';
 const CALENDAR_NAME = 'Life & Maintenance';
 export const CALENDAR_ID_STORAGE_KEY = 'life_tracker_google_calendar_id';
+const CALENDAR_ID_UPDATED_KEY = 'life_tracker_google_calendar_id_updated_at';
 
 export function getSavedCalendarId(): string | null {
   try {
@@ -18,10 +19,26 @@ export function getSavedCalendarId(): string | null {
   }
 }
 
-export function saveCalendarId(calendarId: string): void {
+export function getSavedCalendarIdUpdatedAt(): string | null {
   try {
-    if (calendarId.trim()) {
-      localStorage.setItem(CALENDAR_ID_STORAGE_KEY, calendarId.trim());
+    return localStorage.getItem(CALENDAR_ID_UPDATED_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveCalendarId(calendarId: string, updatedAt?: string): void {
+  try {
+    const trimmed = calendarId.trim();
+    if (trimmed) {
+      localStorage.setItem(CALENDAR_ID_STORAGE_KEY, trimmed);
+      localStorage.setItem(
+        CALENDAR_ID_UPDATED_KEY,
+        updatedAt ?? new Date().toISOString()
+      );
+    } else {
+      localStorage.removeItem(CALENDAR_ID_STORAGE_KEY);
+      localStorage.removeItem(CALENDAR_ID_UPDATED_KEY);
     }
   } catch {
     // ignore
